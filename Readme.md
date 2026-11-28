@@ -24,13 +24,13 @@ GridShare lets households trade surplus solar energy directly, with escrow, auto
 ## Deployed contracts (Avalanche Fuji, Chain ID 43113)
 | Contract | Address |
 |---|---|
-| GridShare | [ADDRESS] |
-| MockUSDC (test token) | [ADDRESS] |
+| GridShare | 0x88946A8f81E32236b44aFc677D667af7692F822f |
+| MockUSDC (test token) | 0x559E2945ECB528A6d7C64f9c53b8b8e95edD5636 |
 
 Explorer: https://explorer-test.avax.network/c-chain
 
 ## Live demo
-[VERCEL LINK]
+[https://gridshare-eight.vercel.app/]
 
 ## Tech stack
 Solidity 0.8.20, OpenZeppelin, Remix, Avalanche C-Chain (Fuji), ethers.js v6, Core Wallet, Vercel
@@ -45,4 +45,4 @@ Solidity 0.8.20, OpenZeppelin, Remix, Avalanche C-Chain (Fuji), ethers.js v6, Co
 Oracle-verified meter data, LLM-based matching and forecasting, real stablecoin settlement, and dispute resolution.
 
 ## Team
-[YOUR NAME + TEAMMATES], GDGoC GIKI BASECAMP 2026
+[Qazi Arsalan], GDGoC GIKI BASECAMP 2026
