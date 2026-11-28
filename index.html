@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GridShare</title>
+<style>
+body{font-family:system-ui;max-width:860px;margin:20px auto;padding:0 12px;background:#0f172a;color:#e2e8f0}
+h1{color:#fbbf24}.card{background:#1e293b;border-radius:10px;padding:14px;margin:12px 0}
+input,button{padding:8px;border-radius:6px;border:0;margin:3px}input{width:110px}
+button{background:#f59e0b;cursor:pointer;font-weight:600}button.s{background:#38bdf8}
+.row{border-bottom:1px solid #334155;padding:6px 0;font-size:14px}
+.big{font-size:22px;font-weight:700;color:#4ade80}#log{font-size:12px;color:#94a3b8;white-space:pre-wrap}
+</style></head><body>
+<h1>⚡ GridShare</h1>
+<p>Peer-to-peer solar energy marketplace on Avalanche Fuji</p>
+<button onclick="connect()" id="cbtn">Connect Core Wallet</button>
+<button class="s" onclick="mint()">Get 100 test USDC</button>
+<span id="me"></span>
+
+<div class="card"><b>Impact</b><br>
+<span class="big" id="kwh">0</span> kWh traded ·
+<span class="big" id="co2">0</span> kg CO₂ saved ·
+<span class="big" id="usd">0</span> USDC settled</div>
+
+<div class="card"><b>1. Seller: register surplus solar</b><br>
+<input id="ok" placeholder="kWh"><input id="op" placeholder="USDC/kWh">
+<button onclick="offer()">Register offer</button></div>
+
+<div class="card"><b>2. Buyer: request energy</b><br>
+<input id="rk" placeholder="kWh"><input id="rp" placeholder="max USDC/kWh">
+<button onclick="request_()">Create request</button></div>
+
+<div class="card"><b>🤖 AI matcher</b> <span id="price"></span><div id="ai"></div></div>
+<div class="card"><b>Offers</b><div id="offers"></div></div>
+<div class="card"><b>Requests</b><div id="reqs"></div></div>
+<div class="card"><b>Trades</b><div id="trades"></div></div>
+<div class="card"><div id="log"></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<script>
+const GS="0x88946A8f81E32236b44aFc677D667af7692F822f", USDC="0x559E2945ECB528A6d7C64f9c53b8b8e95edD5636";
+const GS_ABI=[
+"function registerOffer(uint256,uint256) returns (uint256)",
+"function createRequest(uint256,uint256) returns (uint256)",
+"function matchTrade(uint256,uint256) returns (uint256)",
+"function fundTrade(uint256)","function submitMeterReading(uint256,uint256)",
+"function offerCount() view returns (uint256)","function requestCount() view returns (uint256)","function tradeCount() view returns (uint256)",
+"function offers(uint256) view returns (address,uint256,uint256,bool)",
+"function requests(uint256) view returns (address,uint256,uint256,bool)",
+"function trades(uint256) view returns (uint256,uint256,address,address,uint256,uint256,uint256,uint8)",
+"function totalKwhTraded() view returns (uint256)","function totalCo2SavedGrams() view returns (uint256)","function totalUsdcSettled() view returns (uint256)"];
+const U_ABI=["function mint(address,uint256)","function approve(address,uint256) returns (bool)"];
+const ST=["Matched","Funded","Settled","Cancelled"];
+let gs,usdc,me;const $=id=>document.getElementById(id);
+const log=m=>$("log").textContent=m+"\n"+$("log").textContent;
+const P=x=>ethers.parseUnits(String(x),6), F=x=>Number(ethers.formatUnits(x,6));
+
+async function connect(){
+  try{await ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0xA869"}]});}
+  catch(e){await ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:"0xA869",chainName:"Avalanche Fuji",
+   nativeCurrency:{name:"AVAX",symbol:"AVAX",decimals:18},rpcUrls:["https://api.avax-test.network/ext/bc/C/rpc"],
+   blockExplorerUrls:["https://subnets-test.avax.network/c-chain"]}]});}
+  const signer=await new ethers.BrowserProvider(ethereum).getSigner();
+  me=(await signer.getAddress()).toLowerCase();
+  gs=new ethers.Contract(GS,GS_ABI,signer);usdc=new ethers.Contract(USDC,U_ABI,signer);
+  $("me").textContent=me.slice(0,6)+"..."+me.slice(-4);$("cbtn").textContent="Connected ✓";refresh();
+}
+async function tx(p){try{const t=await p;log("Sent, waiting...");await t.wait();log("Confirmed ✓ "+t.hash);}
+  catch(e){log("Error: "+(e.shortMessage||e.message));}refresh();}
+const mint=()=>tx(usdc.mint(me,P(100)));
+const offer=()=>tx(gs.registerOffer($("ok").value,P($("op").value)));
+const request_=()=>tx(gs.createRequest($("rk").value,P($("rp").value)));
+const match=(o,r)=>tx(gs.matchTrade(o,r));
+async function fund(id,cost){try{log("Approving USDC...");await(await usdc.approve(GS,cost)).wait();}catch(e){return log("Error: "+e.message);}
+  tx(gs.fundTrade(id));}
+function reading(id,kwh){const d=prompt("Simulated meter reading (kWh delivered, max "+kwh+")",kwh);
+  if(d!==null)tx(gs.submitMeterReading(id,d));}
+
+async function refresh(){
+  const [oc,rc,tc]=(await Promise.all([gs.offerCount(),gs.requestCount(),gs.tradeCount()])).map(Number);
+  const O=[],R=[],T=[];
+  for(let i=1;i<=oc;i++){const o=await gs.offers(i);O.push({id:i,s:o[0],kwh:Number(o[1]),p:F(o[2]),a:o[3]});}
+  for(let i=1;i<=rc;i++){const r=await gs.requests(i);R.push({id:i,b:r[0],kwh:Number(r[1]),p:F(r[2]),a:r[3]});}
+  for(let i=1;i<=tc;i++){const t=await gs.trades(i);T.push({id:i,s:t[2],b:t[3],kwh:Number(t[4]),p:t[5],d:Number(t[6]),st:Number(t[7])});}
+  $("kwh").textContent=await gs.totalKwhTraded();
+  $("co2").textContent=(Number(await gs.totalCo2SavedGrams())/1000).toFixed(1);
+  $("usd").textContent=F(await gs.totalUsdcSettled()).toFixed(2);
+  $("offers").innerHTML=O.map(o=>`<div class=row>#${o.id} ${o.kwh} kWh @ ${o.p} USDC ${o.a?"🟢":"⚪"}</div>`).join("")||"none";
+  $("reqs").innerHTML=R.map(r=>`<div class=row>#${r.id} ${r.kwh} kWh, max ${r.p} USDC ${r.a?"🟢":"⚪"}</div>`).join("")||"none";
+  $("trades").innerHTML=T.map(t=>`<div class=row>#${t.id} ${t.kwh} kWh @ ${F(t.p)} · <b>${ST[t.st]}</b>
+   ${t.st==0?`<button onclick="fund(${t.id},${t.kwh*Number(t.p)})">Fund (buyer)</button>`:""}
+   ${t.st==1?`<button class=s onclick="reading(${t.id},${t.kwh})">Submit meter reading (seller)</button>`:""}
+   ${t.st==2?`delivered ${t.d} kWh`:""}</div>`).join("")||"none";
+  // AI module: rule-based scoring + dynamic pricing + carbon estimate
+  const sup=O.filter(o=>o.a).reduce((a,o)=>a+o.kwh,0),dem=R.filter(r=>r.a).reduce((a,r)=>a+r.kwh,0);
+  const ratio=(sup+dem)?(dem-sup)/(sup+dem):0;
+  $("price").textContent=`· Suggested price: ${(0.12*(1+0.3*ratio)).toFixed(3)} USDC/kWh (supply ${sup} / demand ${dem})`;
+  const m=[];
+  O.filter(o=>o.a).forEach(o=>R.filter(r=>r.a&&o.p<=r.p).forEach(r=>{
+    const k=Math.min(o.kwh,r.kwh),score=Math.round(60*(r.p-o.p)/r.p*100/60+ 40*k/Math.max(o.kwh,r.kwh));
+    m.push({o,r,k,score});}));
+  m.sort((a,b)=>b.score-a.score);
+  $("ai").innerHTML=m.slice(0,3).map(x=>`<div class=row>Offer #${x.o.id} ↔ Request #${x.r.id} · score <b>${x.score}</b> ·
+   saves ~${(x.k*0.4).toFixed(1)} kg CO₂ <button onclick="match(${x.o.id},${x.r.id})">Match</button></div>`).join("")||"No matches yet";
+}
+</script></body></html>
